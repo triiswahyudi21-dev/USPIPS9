@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USP IPS - SMPN 3 Besuki</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; padding: 15px; }
+        .container { max-width: 850px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-top: 10px solid var(--primary); }
+        .header { text-align: center; border-bottom: 4px double #333; margin-bottom: 25px; padding-bottom: 10px; }
+        .identity-box { background: #f9f9f9; padding: 20px; border-radius: 8px; border: 1px solid #ddd; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
+        .form-group input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        .question-card { background: white; border: 1px solid #eee; padding: 20px; margin-bottom: 20px; border-radius: 8px; position: relative; }
+        .q-number { position: absolute; left: -10px; top: 15px; background: var(--primary); color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+        .q-text { font-weight: 600; margin-bottom: 15px; padding-left: 15px; line-height: 1.5; }
+        .option { display: flex; align-items: center; padding: 10px; margin-bottom: 8px; border: 1px solid #eee; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        .option:hover { background: #f0f7ff; border-color: var(--accent); }
+        .option input { margin-right: 12px; }
+        #submit-btn { width: 100%; padding: 20px; background: #27ae60; color: white; border: none; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; }
+        #submit-btn:disabled { background: #95a5a6; cursor: not-allowed; }
+        #result { display: none; text-align: center; padding: 40px; }
+        .loading { display: none; color: #e67e22; font-weight: bold; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="quiz-ui">
+        <div class="header">
+            <h1>UJIAN SATUAN PENDIDIKAN (USP)</h1>
+            <h2>SMP NEGERI 3 BESUKI</h2>
+            <p>TAHUN PELAJARAN 2025/2026 | MAPEL: IPS</p>
+        </div>
+
+        <div class="identity-box">
+            <div class="form-group"><label>NAMA LENGKAP</label><input type="text" id="name" required></div>
+            <div class="form-group"><label>NO. ABSEN</label><input type="number" id="absen" required></div>
+            <div class="form-group"><label>KELAS</label><input type="text" id="kelas" required></div>
+            <div class="form-group"><label>MATA PELAJARAN</label><input type="text" value="IPS" readonly></div>
+        </div>
+
+        <form id="uspForm">
+            <div id="questions-container"></div>
+            <div id="loading" class="loading">Sedang mengirim data ke Google Sheets...</div>
+            <button type="button" id="submit-btn" onclick="processSubmission()">KIRIM JAWABAN</button>
+        </form>
+    </div>
+
+    <div id="result">
+        <h1 style="color:#27ae60">BERHASIL TERKIRIM!</h1>
+        <p>Terima kasih, jawaban Anda telah disimpan di Google Sheets.</p>
+        <div style="font-size: 60px; font-weight: bold;" id="score-val">0</div>
+        <p id="stats-val"></p>
+        <button onclick="window.print()" style="padding:10px 20px; cursor:pointer;">Cetak Hasil</button>
+    </div>
+</div>
+
+<script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyHcqm6wsLORnEeCnxe4oTZVzZ8_XIDFe9BpaL83llNXLtMR-49aXbT1vg574b7qwCC/exec";
+
+    const quizData = [
+        { q: "Silsilah keluarga merupakan bagan yang menampilkan hubungan antar anggota keluarga. Manfaat utama mempelajari silsilah keluarga adalah...", a: "B", ops: ["Mengetahui jumlah harta warisan", "Mengetahui asal-usul dan jati diri keluarga", "Menghafal nama seluruh saudara jauh", "Menentukan kasta dalam masyarakat"] },
+        { q: "Lokasi absolut sebuah wilayah ditentukan berdasarkan...", a: "C", ops: ["Kondisi alam di sekitarnya", "Hubungan dengan wilayah lain", "Garis lintang dan garis bujur (koordinat)", "Kedekatan dengan fasilitas umum"] },
+        { q: "Agen sosialisasi pertama dalam membentuk kepribadian anak adalah...", a: "D", ops: ["Sekolah", "Teman sebaya", "Media massa", "Keluarga"] },
+        { q: "Udara dan sinar matahari termasuk jenis barang...", a: "A", ops: ["Barang Bebas", "Barang Ekonomis", "Barang Illith", "Barang Komplementer"] },
+        { q: "Contoh interaksi sosial asosiatif adalah...", a: "B", ops: ["Tawuran", "Kerja bakti", "Persaingan", "Kontravensi"] },
+        { q: "Masalah pokok ekonomi klasik meliputi tiga hal, yaitu...", a: "B", ops: ["Apa, Bagaimana, Untuk siapa", "Konsumsi, Produksi, Distribusi", "Kelangkaan, Pilihan, Biaya peluang", "Harga, Pasar, Uang"] },
+        { q: "Zaman prasejarah manusia mulai menetap dan bercocok tanam adalah...", a: "C", ops: ["Paleolitikum", "Mesolitikum", "Neolitikum", "Megalitikum"] },
+        { q: "Fungsi utama lembaga agama adalah...", a: "A", ops: ["Pedoman hidup & sumber kebenaran", "Mengatur produksi", "Hukuman fisik", "Pajak negara"] },
+        { q: "Syarat interaksi sosial adalah kontak sosial dan...", a: "B", ops: ["Timbal balik", "Komunikasi", "Kesamaan kepentingan", "Tempat luas"] },
+        { q: "Cerita Malin Kundang merupakan contoh...", a: "B", ops: ["Mitos", "Legenda", "Dongeng", "Hikayat"] },
+        { q: "Perubahan harga barang X menaikkan permintaan barang Y. X dan Y adalah...", a: "B", ops: ["Komplementer", "Substitusi", "Mewah", "Inferior"] },
+        { q: "Memenuhi kebutuhan dengan cara paling efisien disebut...", a: "C", ops: ["Motif", "Tindakan", "Prinsip ekonomi", "Hukum"] },
+        { q: "Indonesia terletak di pertemuan lempeng Eurasia, Pasifik, dan...", a: "A", ops: ["Indo-Australia", "Afrika", "Antartika", "Nazca"] },
+        { q: "Dampak positif letak geografis Indonesia adalah...", a: "B", ops: ["Polusi", "Pengaruh budaya & ekonomi", "Penyelundupan", "Eksploitasi"] },
+        { q: "Penyebab keanekaragaman suku di Indonesia adalah...", a: "B", ops: ["Pekerjaan", "Geografis kepulauan", "Ideologi", "Kolonial"] },
+        { q: "Perlawanan Maluku melawan Belanda dipimpin...", a: "C", ops: ["Diponegoro", "Hasanuddin", "Pattimura", "Imam Bonjol"] },
+        { q: "Organisasi pergerakan nasional pertama adalah...", a: "C", ops: ["Sarekat Islam", "Indische Partij", "Budi Utomo", "Muhammadiyah"] },
+        { q: "Makna Sumpah Pemuda adalah...", a: "C", ops: ["Perang", "Hapus organisasi daerah", "Persatuan bangsa", "Dasar negara"] },
+        { q: "Faktor pendorong mobilitas sosial adalah...", a: "C", ops: ["Kemiskinan", "Diskriminasi", "Pendidikan tinggi", "Struktur kaku"] },
+        { q: "Indonesia negara agraris karena mayoritas bekerja sebagai...", a: "B", ops: ["Nelayan", "Petani", "Buruh", "Pedagang"] },
+        { q: "Tanam Paksa disebut juga...", a: "B", ops: ["Landrent", "Cultuurstelsel", "Romusha", "Rodi"] },
+        { q: "Mediasi adalah penyelesaian konflik dengan...", a: "B", ops: ["Hukum", "Pihak ketiga netral", "Kekerasan", "Salah satu mengalah"] },
+        { q: "Keunggulan iklim tropis bagi ekonomi adalah...", a: "B", ops: ["Salju", "Pertanian sepanjang tahun", "Hemat listrik", "Flora terbatas"] },
+        { q: "Masuknya Hindu-Buddha melalui pedagang adalah teori...", a: "B", ops: ["Brahmana", "Waisya", "Ksatria", "Arus Balik"] },
+        { q: "Bapak Koperasi Indonesia adalah...", a: "B", ops: ["Soekarno", "Moh. Hatta", "Ki Hajar", "Kartini"] },
+        { q: "Perubahan sosial budaya secara cepat disebut...", a: "B", ops: ["Evolusi", "Revolusi", "Progress", "Regress"] },
+        { q: "Dampak negatif globalisasi budaya adalah...", a: "C", ops: ["Teknologi", "Pertukaran pelajar", "Westernisasi", "Toleransi"] },
+        { q: "Modernisasi ekonomi ditandai...", a: "C", ops: ["Tradisional", "Barter", "Mesin industri", "Isolasi"] },
+        { q: "Perdagangan internasional terjadi karena perbedaan...", a: "C", ops: ["Bendera", "Bahasa", "SDA", "Sistem politik"] },
+        { q: "Mata uang asing pembayaran internasional disebut...", a: "B", ops: ["Kurs", "Devisa", "Saham", "Obligasi"] },
+        { q: "Kerjasama ekonomi ASEAN di bidang perdagangan adalah...", a: "B", ops: ["APEC", "AFTA", "EU", "NAFTA"] },
+        { q: "Literasi finansial penting agar...", a: "B", ops: ["Pinjam uang", "Kelola keuangan bijak", "Beli semua", "Jadi kaya"] },
+        { q: "Menunda konsumsi untuk keuntungan masa depan disebut...", a: "B", ops: ["Belanja", "Investasi", "Pinjaman", "Donasi"] },
+        { q: "Kelebihan non-tunai adalah...", a: "B", ops: ["Berat", "Praktis & aman", "Tanpa internet", "Gratis 100%"] },
+        { q: "Perusahaan asing masuk adalah globalisasi bidang...", a: "B", ops: ["Pendidikan", "Ekonomi", "Politik", "Pertahanan"] },
+        { q: "Kearifan lokal menjaga laut di Maluku adalah...", a: "B", ops: ["Subak", "Sasi", "Nyepi", "Sunda Wiwitan"] },
+        { q: "E-commerce menguntungkan produsen karena...", a: "B", ops: ["Pasar sempit", "Perluas pasar biaya murah", "Distribusi lama", "Hapus saingan"] },
+        { q: "Orang inovatif dan berani risiko disebut...", a: "B", ops: ["Karyawan", "Wirausaha", "Buruh", "PNS"] },
+        { q: "Harga naik secara umum dan terus menerus disebut...", a: "C", ops: ["Deflasi", "Devaluasi", "Inflasi", "Resesi"] },
+        { q: "Fungsi asli uang adalah...", a: "B", ops: ["Timbun kaya", "Alat tukar & hitung", "Pindah kaya", "Bayar hutang"] },
+        { q: "Masyarakat tertutup sulit berubah disebut...", a: "B", ops: ["Modern", "Tradisional", "Global", "Industri"] },
+        { q: "Globalisasi informasi ditandai munculnya...", a: "B", ops: ["Mesin uap", "Internet & Medsos", "Jalur sutra", "Telegram"] },
+        { q: "Contoh ekonomi kreatif adalah...", a: "C", ops: ["Tambang", "Karet", "Desain grafis", "Padi"] },
+        { q: "Tujuan pembangunan berkelanjutan adalah...", a: "B", ops: ["Habiskan SDA", "Tanpa korbankan masa depan", "Hutang", "Kota saja"] },
+        { q: "Lembaga pencetak Rupiah adalah...", a: "B", ops: ["BCA", "Bank Indonesia", "OJK", "Pegadaian"] },
+        { q: "Membeli barang berlebih demi gaya hidup disebut...", a: "C", ops: ["Hemat", "Efisien", "Konsumtif", "Produktif"] },
+        { q: "Tantangan globalisasi Indonesia adalah...", a: "B", ops: ["Kedaulatan", "Persaingan tenaga asing", "Penduduk turun", "Kerjasama stop"] },
+        { q: "Manfaat ekonomi kreatif bagi devisa adalah...", a: "B", ops: ["Pengangguran naik", "Daya tarik wisata", "Minat turun", "Hapus budaya"] },
+        { q: "Investasi risiko rendah adalah...", a: "C", ops: ["Saham", "Kripto", "Deposito", "Judi"] },
+        { q: "Menghadapi globalisasi dengan menyaring lewat...", a: "B", ops: ["Menutup diri", "Pancasila", "Meniru tren", "Benci lokal"] }
+    ];
+
+    const container = document.getElementById('questions-container');
+    quizData.forEach((item, index) => {
+        const div = document.createElement('div');
+        div.className = 'question-card';
+        const labels = ['A','B','C','D'];
+        const optionsHtml = item.ops.map((opt, i) => `
+            <label class="option">
+                <input type="radio" name="q${index}" value="${labels[i]}" required>
+                <span>${labels[i]}. ${opt}</span>
+            </label>
+        `).join('');
+        div.innerHTML = `<div class="q-number">${index+1}</div><div class="q-text">${item.q}</div>${optionsHtml}`;
+        container.appendChild(div);
+    });
+
+    function processSubmission() {
+        const name = document.getElementById('name').value;
+        const abs = document.getElementById('absen').value;
+        const cls = document.getElementById('kelas').value;
+
+        if(!name || !abs || !cls) return alert("Lengkapi data diri!");
+        const answered = document.querySelectorAll('input[type="radio"]:checked').length;
+        if(answered < 50) return alert(`Baru menjawab ${answered} soal. Mohon jawab semua soal!`);
+
+        if(!confirm("Kirim jawaban sekarang?")) return;
+
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('submit-btn').disabled = true;
+
+        let benar = 0;
+        quizData.forEach((item, index) => {
+            const val = document.querySelector(`input[name="q${index}"]:checked`).value;
+            if(val === item.a) benar++;
+        });
+        const skor = (benar / 50) * 100;
+
+        const formData = new URLSearchParams();
+        formData.append('nama', name);
+        formData.append('absen', abs);
+        formData.append('kelas', cls);
+        formData.append('skor', skor);
+        formData.append('benar', benar);
+
+        fetch(SCRIPT_URL, {
+            method: 'POST',
+            body: formData,
+            mode: 'no-cors' // Penting untuk mengatasi CORS di GitHub
+        }).then(() => {
+            // Karena no-cors, kita tidak bisa baca respon, tapi data tetap masuk
+            showFinalResult(name, skor, benar);
+        }).catch(err => {
+            console.error(err);
+            alert("Terjadi kesalahan. Silakan coba lagi!");
+            document.getElementById('submit-btn').disabled = false;
+        });
+    }
+
+    function showFinalResult(name, skor, benar) {
+        document.getElementById('quiz-ui').style.display = 'none';
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('score-val').innerText = skor;
+        document.getElementById('stats-val').innerText = `Nama: ${name} | Benar: ${benar} | Salah: ${50 - benar}`;
+        window.scrollTo(0,0);
+    }
+</script>
+</body>
+</html>
